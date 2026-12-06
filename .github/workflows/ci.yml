@@ -1,0 +1,42 @@
+name: CI - Build and Test React Docker Image
+
+# 1. TRIGGER: Run this workflow on pushes or pull requests to 'main'
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+# 2. JOBS: Tasks that run on GitHub's cloud servers
+jobs:
+  build-and-containerize:
+    name: Lint, Build, and Dockerize
+    runs-on: ubuntu-latest
+
+    steps:
+      # Step A: Download your repository code onto the GitHub runner
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Step B: Install Node.js 22 (matching your Dockerfile) and cache npm dependencies
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      # Step C: Install exact dependency versions from package-lock.json
+      - name: Install dependencies
+        run: npm ci
+
+      # Step D: Run ESLint to catch code issues early
+      - name: Run linter
+        run: npm run lint
+
+      # Step E: Verify the Vite production bundle compiles cleanly
+      - name: Build React application
+        run: npm run build
+
+      # Step F: Build the multi-stage Docker image to verify containerization
+      - name: Build Docker image
+        run: docker build -t my-first-react-app:ci-test .
