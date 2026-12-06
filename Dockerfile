@@ -19,6 +19,11 @@ FROM nginx:alpine
 
 COPY --from=build /app/dist /usr/share/nginx/html
 
-EXPOSE 80
+# Copy Nginx config template (Nginx automatically replaces ${PORT} on startup)
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+
+# Default to 8080 (Cloud Run's standard port)
+ENV PORT=8080
+EXPOSE 8080
 
 CMD ["nginx", "-g", "daemon off;"]
