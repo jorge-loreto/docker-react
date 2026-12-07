@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
 
 env:
   PROJECT_ID: gothic-span-453114-e5
@@ -17,7 +20,6 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
 
-    # Required permissions for Workload Identity Federation (OIDC)
     permissions:
       contents: read
       id-token: write
@@ -41,28 +43,38 @@ jobs:
       - name: Build application
         run: npm run build
 
+      - name: Verify Docker build (CI)
+        run: docker build -t "${{ env.SERVICE_NAME }}:ci-test" .
+
+      # --- CD STEPS: Run ONLY when merged/pushed to main ---
       - name: Authenticate to Google Cloud (WIF)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: auth
         uses: google-github-actions/auth@v2
         with:
+          token_format: 'access_token'
           workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-pool/providers/github-provider
           service_account: ${{ env.SA_NAME }}@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
 
       - name: Log in to Google Artifact Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGION }}-docker.pkg.dev
           username: oauth2accesstoken
           password: ${{ steps.auth.outputs.access_token }}
 
-      - name: Build and push Docker image
+      - name: Push Docker image to Artifact Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           IMAGE_URI="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE_NAME }}"
-          docker build -t "${IMAGE_URI}:${{ github.sha }}" -t "${IMAGE_URI}:latest" .
+          docker tag "${{ env.SERVICE_NAME }}:ci-test" "${IMAGE_URI}:${{ github.sha }}"
+          docker tag "${{ env.SERVICE_NAME }}:ci-test" "${IMAGE_URI}:latest"
           docker push "${IMAGE_URI}:${{ github.sha }}"
           docker push "${IMAGE_URI}:latest"
 
       - name: Deploy to Cloud Run
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: deploy
         uses: google-github-actions/deploy-cloudrun@v2
         with:
@@ -78,4 +90,5 @@ jobs:
             --cpu=1
 
       - name: Show Cloud Run Service URL
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: echo "Deployed to ${{ steps.deploy.outputs.url }}"
